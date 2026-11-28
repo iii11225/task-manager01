@@ -12,13 +12,16 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
-    // 这里填你自己的地址和密钥
     const SUPABASE_URL = "https://hecrjeuuhjzioftkuusc.supabase.co";
     const SUPABASE_KEY = "sb_publishable_G9maCNaZbuiMks1xdIVRog_mfJS6qwY";
     const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
     async function loadTasks() {
-      const { data } = await supabase.from("tasks").select("*");
+      const { data, error } = await supabase.from("tasks").select("*");
+      if (error) {
+        console.error("加载失败：", error);
+        return;
+      }
       const list = document.getElementById("taskList");
       list.innerHTML = "";
       data.forEach(item => {
@@ -32,7 +35,11 @@
       const input = document.getElementById("taskInput");
       const content = input.value.trim();
       if (!content) return;
-      await supabase.from("tasks").insert({ content });
+      const { error } = await supabase.from("tasks").insert({ content });
+      if (error) {
+        console.error("添加失败：", error);
+        return;
+      }
       input.value = "";
       loadTasks();
     }
