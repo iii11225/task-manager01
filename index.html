@@ -2,11 +2,40 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>任务管理器</title>
+  <title>简易任务清单</title>
 </head>
 <body>
-  <div id="root"></div>
-  <script type="module" src="/src/App.jsx"></script>
+  <h2>任务清单</h2>
+  <input id="taskInput" placeholder="输入新任务">
+  <button onclick="addTask()">添加</button>
+  <ul id="taskList"></ul>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const SUPABASE_URL = "https://hecrjeuuhjzioftkuusc.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_G9maCNaZbuiMks1xdIVRog_mfJS6qwY";
+    const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    async function loadTasks() {
+      const { data } = await supabase.from("tasks").select("*");
+      const list = document.getElementById("taskList");
+      list.innerHTML = "";
+      data.forEach(item => {
+        const li = document.createElement("li");
+        li.innerText = item.content;
+        list.appendChild(li);
+      });
+    }
+
+    async function addTask() {
+      const input = document.getElementById("taskInput");
+      const content = input.value.trim();
+      if (!content) return;
+      await supabase.from("tasks").insert({ content });
+      input.value = "";
+      loadTasks();
+    }
+    loadTasks();
+  </script>
 </body>
 </html>
