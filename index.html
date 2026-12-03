@@ -105,15 +105,13 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
-    // ===== Supabase 配置（沿用你原来的地址和密钥，不改表结构）=====
+    // ===== Supabase 配置（沿用原地址和密钥）=====
+    // 表 tasks 实际列：id、title（任务内容）、completed（是否完成）、created_at
     const SUPABASE_URL = "https://hecrjeuuhjzioftkuusc.supabase.co";
     const SUPABASE_KEY = "sb_publishable_G9maCNaZbuiMks1xdIVRog_mfJS6qwY";
     const client = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    // 完成状态不写进数据库，存在浏览器本地（按任务 id 记录），因此无需改表
-    const DONE_KEY = "task_done_map";
-    let doneMap = JSON.parse(localStorage.getItem(DONE_KEY) || "{}");
-    let tasks = [];          // { id, content }
+    let tasks = [];
     let filter = "all";
 
     const input = document.getElementById("taskInput");
@@ -124,13 +122,12 @@
     document.getElementById("today").textContent =
       new Date().toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric", weekday: "long" });
 
-    function saveDone() { localStorage.setItem(DONE_KEY, JSON.stringify(doneMap)); }
     function setStatus(msg) { statusEl.textContent = msg || ""; }
 
-    // ===== 从 Supabase 加载任务 =====
+    // ===== 加载任务 =====
     async function loadTasks() {
       setStatus("加载中…");
-      const { data, error } = await client.from("tasks").select("*").order("id", { ascending: false });
+      const { data, error } = await client.from("tasks").select("*").order("created_at", { ascending: false });
       if (error) {
         console.error("加载失败：", error);
         setStatus("⚠️ 加载失败：" + error.message);
@@ -141,12 +138,12 @@
       render();
     }
 
-    // ===== 添加任务（只写 content，不改表字段）=====
+    // ===== 添加任务 =====
     async function addTask() {
-      const content = input.value.trim();
-      if (!content) { input.focus(); return; }
+      const title = input.value.trim();
+      if (!title) { input.focus(); return; }
       setStatus("添加中…");
-      const { error } = await client.from("tasks").insert({ content });
+      const { error } = await client.from("tasks").insert({ title, completed: false });
       if (error) {
         console.error("添加失败：", error);
         setStatus("⚠️ 添加失败：" + error.message);
@@ -165,14 +162,12 @@
         setStatus("⚠️ 删除失败：" + error.message);
         return;
       }
-      delete doneMap[id];
-      saveDone();
       loadTasks();
     }
 
-    // ===== 编辑任务（更新 content）=====
-    async function updateTask(id, newContent) {
-      const { error } = await client.from("tasks").update({ content: newContent }).eq("id", id);
+    // ===== 编辑任务 =====
+    async function updateTask(id, newTitle) {
+      const { error } = await client.from("tasks").update({ title: newTitle }).eq("id", id);
       if (error) {
         console.error("保存失败：", error);
         setStatus("⚠️ 保存失败：" + error.message);
@@ -181,27 +176,33 @@
       loadTasks();
     }
 
-    // ===== 勾选完成（仅本地记录，不动数据库）=====
-    function toggleTask(id, checked) {
-      if (checked) doneMap[id] = true; else delete doneMap[id];
-      saveDone();
-      render();
+    // ===== 勾选完成 / 取消完成 =====
+    async function toggleTask(id, checked) {
+      const { error } = await client.from("tasks").update({ completed: checked }).eq("id", id);
+      if (error) {
+        console.error("更新失败：", error);
+        setStatus("⚠️ 更新失败：" + error.message);
+        return;
+      }
+      loadTasks();
     }
 
-    function clearDoneLocal() {
-      // 清空“已完成”只是本地标记清除；如需从数据库删除，可改为调用 deleteTask
-      Object.keys(doneMap).forEach(k => delete doneMap[k]);
-      saveDone();
-      render();
+    // ===== 清空已完成（从数据库删除已完成项）=====
+    async function clearDone() {
+      const { error } = await client.from("tasks").delete().eq("completed", true);
+      if (error) {
+        console.error("清空失败：", error);
+        setStatus("⚠️ 清空失败：" + error.message);
+        return;
+      }
+      loadTasks();
     }
-
-    function isDone(id) { return !!doneMap[id]; }
 
     // ===== 渲染 =====
     function render() {
       list.innerHTML = "";
       const filtered = tasks.filter(t => {
-        const done = isDone(t.id);
+        const done = !!t.completed;
         if (filter === "active") return !done;
         if (filter === "done") return done;
         return true;
@@ -215,7 +216,7 @@
       }
 
       filtered.forEach(t => {
-        const done = isDone(t.id);
+        const done = !!t.completed;
         const li = document.createElement("li");
         li.className = "task-item" + (done ? " done" : "");
 
@@ -226,7 +227,7 @@
 
         const span = document.createElement("span");
         span.className = "text";
-        span.textContent = t.content;
+        span.textContent = t.title;
         span.ondblclick = () => startEdit(li, t, span);
 
         const actions = document.createElement("div");
@@ -252,21 +253,21 @@
         list.appendChild(li);
       });
 
-      const active = tasks.filter(t => !isDone(t.id)).length;
+      const active = tasks.filter(t => !t.completed).length;
       countEl.textContent = `共 ${tasks.length} 项，剩余 ${active} 项`;
     }
 
     function startEdit(li, task, span) {
       const editInput = document.createElement("input");
       editInput.className = "text-edit";
-      editInput.value = task.content;
+      editInput.value = task.title;
       li.replaceChild(editInput, span);
       editInput.focus();
       editInput.select();
 
       const commit = () => {
         const val = editInput.value.trim();
-        if (val && val !== task.content) updateTask(task.id, val);
+        if (val && val !== task.title) updateTask(task.id, val);
         else render();
       };
       editInput.addEventListener("blur", commit);
@@ -279,7 +280,7 @@
     // ===== 事件绑定 =====
     document.getElementById("addBtn").onclick = addTask;
     input.addEventListener("keydown", e => { if (e.key === "Enter") addTask(); });
-    document.getElementById("clearDone").onclick = clearDoneLocal;
+    document.getElementById("clearDone").onclick = clearDone;
 
     document.querySelectorAll(".tabs button").forEach(btn => {
       btn.onclick = () => {
