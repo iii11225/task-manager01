@@ -2,47 +2,293 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <title>简易任务清单</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>任务清单</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: linear-gradient(135deg, #e0e7ff 0%, #fce7f3 50%, #fef3c7 100%);
+      min-height: 100vh;
+      display: flex; justify-content: center;
+      padding: 40px 16px;
+      color: #1f2937;
+    }
+    .container { width: 100%; max-width: 600px; }
+    .card {
+      background: rgba(255,255,255,.85);
+      backdrop-filter: blur(12px);
+      border-radius: 24px;
+      box-shadow: 0 24px 60px rgba(99,102,241,.18);
+      padding: 34px 30px;
+    }
+    .header { text-align: center; margin-bottom: 26px; }
+    .header h1 { font-size: 30px; font-weight: 800; background: linear-gradient(90deg,#6366f1,#ec4899); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .header .date { margin-top: 6px; font-size: 14px; color: #9ca3af; }
+
+    .input-row { display: flex; gap: 10px; margin-bottom: 18px; }
+    .input-row input {
+      flex: 1; border: 2px solid #e5e7eb; border-radius: 14px;
+      padding: 14px 16px; font-size: 15px; outline: none; background: #fff;
+      transition: border-color .2s, box-shadow .2s;
+    }
+    .input-row input:focus { border-color: #818cf8; box-shadow: 0 0 0 4px rgba(129,140,248,.15); }
+    .input-row button {
+      background: linear-gradient(135deg,#6366f1,#8b5cf6);
+      color: #fff; border: none; border-radius: 14px;
+      padding: 0 24px; font-size: 15px; font-weight: 600; cursor: pointer;
+      transition: transform .15s, box-shadow .2s; white-space: nowrap;
+    }
+    .input-row button:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(99,102,241,.35); }
+    .input-row button:active { transform: translateY(0); }
+
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .tabs button {
+      border: none; background: #f3f4f6; color: #6b7280;
+      padding: 8px 18px; border-radius: 10px; font-size: 14px; cursor: pointer; transition: all .2s;
+    }
+    .tabs button.active { background: #e0e7ff; color: #4f46e5; font-weight: 600; }
+
+    .task-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+    .task-item {
+      display: flex; align-items: center; gap: 12px;
+      background: #fff; border: 1px solid #f3f4f6; border-radius: 16px;
+      padding: 14px 16px; transition: all .2s;
+    }
+    .task-item:hover { box-shadow: 0 6px 18px rgba(0,0,0,.07); }
+    .task-item.done .text { text-decoration: line-through; color: #9ca3af; }
+    .task-item input[type="checkbox"] {
+      width: 20px; height: 20px; accent-color: #6366f1; cursor: pointer; flex-shrink: 0;
+    }
+    .text { flex: 1; font-size: 15px; word-break: break-all; }
+    .text-edit { flex: 1; border: 2px solid #818cf8; border-radius: 8px; padding: 6px 10px; font-size: 15px; outline: none; }
+    .actions { display: flex; gap: 4px; flex-shrink: 0; }
+    .actions button { border: none; background: transparent; cursor: pointer; font-size: 16px; padding: 6px; border-radius: 8px; transition: background .2s; }
+    .actions .edit:hover { background: #e0e7ff; }
+    .actions .del:hover { background: #fee2e2; }
+
+    .footer { display: flex; justify-content: space-between; align-items: center; margin-top: 20px; padding-top: 16px; border-top: 1px solid #f3f4f6; font-size: 14px; color: #6b7280; }
+    .footer button { border: none; background: transparent; color: #6366f1; cursor: pointer; font-size: 14px; }
+    .footer button:hover { text-decoration: underline; }
+    .empty { text-align: center; color: #9ca3af; padding: 30px 0; font-size: 14px; }
+    .status { text-align: center; font-size: 13px; color: #9ca3af; margin-top: 10px; min-height: 18px; }
+  </style>
 </head>
 <body>
-  <h2>任务清单</h2>
-  <input id="taskInput" placeholder="输入新任务">
-  <button onclick="addTask()">添加</button>
-  <ul id="taskList"></ul>
+  <div class="container">
+    <div class="card">
+      <div class="header">
+        <h1>📝 任务清单</h1>
+        <div class="date" id="today"></div>
+      </div>
+
+      <div class="input-row">
+        <input id="taskInput" type="text" placeholder="输入新任务，回车快速添加…" autocomplete="off">
+        <button id="addBtn">添加</button>
+      </div>
+
+      <div class="tabs">
+        <button class="active" data-filter="all">全部</button>
+        <button data-filter="active">进行中</button>
+        <button data-filter="done">已完成</button>
+      </div>
+
+      <ul class="task-list" id="taskList"></ul>
+      <div class="status" id="status"></div>
+
+      <div class="footer">
+        <span id="count"></span>
+        <button id="clearDone">清空已完成</button>
+      </div>
+    </div>
+  </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
+    // ===== Supabase 配置（沿用你原来的地址和密钥，不改表结构）=====
     const SUPABASE_URL = "https://hecrjeuuhjzioftkuusc.supabase.co";
     const SUPABASE_KEY = "sb_publishable_G9maCNaZbuiMks1xdIVRog_mfJS6qwY";
-    const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const client = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+    // 完成状态不写进数据库，存在浏览器本地（按任务 id 记录），因此无需改表
+    const DONE_KEY = "task_done_map";
+    let doneMap = JSON.parse(localStorage.getItem(DONE_KEY) || "{}");
+    let tasks = [];          // { id, content }
+    let filter = "all";
+
+    const input = document.getElementById("taskInput");
+    const list = document.getElementById("taskList");
+    const countEl = document.getElementById("count");
+    const statusEl = document.getElementById("status");
+
+    document.getElementById("today").textContent =
+      new Date().toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric", weekday: "long" });
+
+    function saveDone() { localStorage.setItem(DONE_KEY, JSON.stringify(doneMap)); }
+    function setStatus(msg) { statusEl.textContent = msg || ""; }
+
+    // ===== 从 Supabase 加载任务 =====
     async function loadTasks() {
-      const { data, error } = await supabase.from("tasks").select("*");
+      setStatus("加载中…");
+      const { data, error } = await client.from("tasks").select("*").order("id", { ascending: false });
       if (error) {
         console.error("加载失败：", error);
+        setStatus("⚠️ 加载失败：" + error.message);
         return;
       }
-      const list = document.getElementById("taskList");
-      list.innerHTML = "";
-      data.forEach(item => {
-        const li = document.createElement("li");
-        li.innerText = item.content;
-        list.appendChild(li);
-      });
+      tasks = data || [];
+      setStatus("");
+      render();
     }
 
+    // ===== 添加任务（只写 content，不改表字段）=====
     async function addTask() {
-      const input = document.getElementById("taskInput");
       const content = input.value.trim();
-      if (!content) return;
-      const { error } = await supabase.from("tasks").insert({ content });
+      if (!content) { input.focus(); return; }
+      setStatus("添加中…");
+      const { error } = await client.from("tasks").insert({ content });
       if (error) {
         console.error("添加失败：", error);
+        setStatus("⚠️ 添加失败：" + error.message);
         return;
       }
       input.value = "";
+      setStatus("");
       loadTasks();
     }
+
+    // ===== 删除任务 =====
+    async function deleteTask(id) {
+      const { error } = await client.from("tasks").delete().eq("id", id);
+      if (error) {
+        console.error("删除失败：", error);
+        setStatus("⚠️ 删除失败：" + error.message);
+        return;
+      }
+      delete doneMap[id];
+      saveDone();
+      loadTasks();
+    }
+
+    // ===== 编辑任务（更新 content）=====
+    async function updateTask(id, newContent) {
+      const { error } = await client.from("tasks").update({ content: newContent }).eq("id", id);
+      if (error) {
+        console.error("保存失败：", error);
+        setStatus("⚠️ 保存失败：" + error.message);
+        return;
+      }
+      loadTasks();
+    }
+
+    // ===== 勾选完成（仅本地记录，不动数据库）=====
+    function toggleTask(id, checked) {
+      if (checked) doneMap[id] = true; else delete doneMap[id];
+      saveDone();
+      render();
+    }
+
+    function clearDoneLocal() {
+      // 清空“已完成”只是本地标记清除；如需从数据库删除，可改为调用 deleteTask
+      Object.keys(doneMap).forEach(k => delete doneMap[k]);
+      saveDone();
+      render();
+    }
+
+    function isDone(id) { return !!doneMap[id]; }
+
+    // ===== 渲染 =====
+    function render() {
+      list.innerHTML = "";
+      const filtered = tasks.filter(t => {
+        const done = isDone(t.id);
+        if (filter === "active") return !done;
+        if (filter === "done") return done;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        const li = document.createElement("li");
+        li.className = "empty";
+        li.textContent = filter === "done" ? "还没有已完成的任务" : "暂无任务，添加一条吧～";
+        list.appendChild(li);
+      }
+
+      filtered.forEach(t => {
+        const done = isDone(t.id);
+        const li = document.createElement("li");
+        li.className = "task-item" + (done ? " done" : "");
+
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = done;
+        cb.onchange = () => toggleTask(t.id, cb.checked);
+
+        const span = document.createElement("span");
+        span.className = "text";
+        span.textContent = t.content;
+        span.ondblclick = () => startEdit(li, t, span);
+
+        const actions = document.createElement("div");
+        actions.className = "actions";
+
+        const editBtn = document.createElement("button");
+        editBtn.className = "edit";
+        editBtn.title = "编辑";
+        editBtn.textContent = "✏️";
+        editBtn.onclick = () => startEdit(li, t, span);
+
+        const delBtn = document.createElement("button");
+        delBtn.className = "del";
+        delBtn.title = "删除";
+        delBtn.textContent = "🗑️";
+        delBtn.onclick = () => deleteTask(t.id);
+
+        actions.appendChild(editBtn);
+        actions.appendChild(delBtn);
+        li.appendChild(cb);
+        li.appendChild(span);
+        li.appendChild(actions);
+        list.appendChild(li);
+      });
+
+      const active = tasks.filter(t => !isDone(t.id)).length;
+      countEl.textContent = `共 ${tasks.length} 项，剩余 ${active} 项`;
+    }
+
+    function startEdit(li, task, span) {
+      const editInput = document.createElement("input");
+      editInput.className = "text-edit";
+      editInput.value = task.content;
+      li.replaceChild(editInput, span);
+      editInput.focus();
+      editInput.select();
+
+      const commit = () => {
+        const val = editInput.value.trim();
+        if (val && val !== task.content) updateTask(task.id, val);
+        else render();
+      };
+      editInput.addEventListener("blur", commit);
+      editInput.addEventListener("keydown", e => {
+        if (e.key === "Enter") commit();
+        if (e.key === "Escape") render();
+      });
+    }
+
+    // ===== 事件绑定 =====
+    document.getElementById("addBtn").onclick = addTask;
+    input.addEventListener("keydown", e => { if (e.key === "Enter") addTask(); });
+    document.getElementById("clearDone").onclick = clearDoneLocal;
+
+    document.querySelectorAll(".tabs button").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".tabs button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        filter = btn.dataset.filter;
+        render();
+      };
+    });
 
     loadTasks();
   </script>
